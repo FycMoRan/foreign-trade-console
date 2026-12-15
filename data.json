@@ -1,0 +1,489 @@
+{
+  "customers": [
+    {
+      "id": 1,
+      "company": "Nordwind Handels GmbH",
+      "region": "欧洲",
+      "country": "德国",
+      "contact": "Anna Weber",
+      "email": "anna.weber@nordwind.de",
+      "stage": "商务谈判",
+      "owner": "冯永川",
+      "last": "2026-12-12",
+      "amount": 1860000,
+      "note": "等待客户确认 FOB 上海报价",
+      "followups": [
+        {
+          "date": "2026-12-12",
+          "method": "邮件",
+          "by": "冯永川",
+          "content": "发送修订后的报价单，等待客户确认"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "company": "Atlas Medical Supply",
+      "region": "北美",
+      "country": "美国",
+      "contact": "Michael Ross",
+      "email": "m.ross@atlasmed.com",
+      "stage": "已成交",
+      "owner": "李婷",
+      "last": "2026-12-11",
+      "amount": 3250000,
+      "note": "年度框架协议执行中",
+      "followups": [
+        {
+          "date": "2026-12-11",
+          "method": "视频会议",
+          "by": "李婷",
+          "content": "确认下一批次交货计划"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "company": "Comércio Brasil Ltda",
+      "region": "南美",
+      "country": "巴西",
+      "contact": "Carlos Lima",
+      "email": "carlos@comerciobrasil.com.br",
+      "stage": "客户开发",
+      "owner": "王磊",
+      "last": "2026-12-09",
+      "amount": 760000,
+      "note": "广交会初次接触，已发送样品",
+      "followups": [
+        {
+          "date": "2026-12-09",
+          "method": "邮件",
+          "by": "王磊",
+          "content": "寄出样品，预计两周后跟进反馈"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "company": "Saudi Falcon Trading",
+      "region": "中东",
+      "country": "沙特阿拉伯",
+      "contact": "Omar Al-Harbi",
+      "email": "omar@saudifalcon.sa",
+      "stage": "商务谈判",
+      "owner": "冯永川",
+      "last": "2026-12-10",
+      "amount": 2480000,
+      "note": "谈判焦点：付款方式 L/C 即期",
+      "followups": [
+        {
+          "date": "2026-12-10",
+          "method": "视频会议",
+          "by": "冯永川",
+          "content": "就信用证条款进行第二轮沟通，客户倾向 90 天远期"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "company": "Southern Cross Pty Ltd",
+      "region": "大洋洲",
+      "country": "澳大利亚",
+      "contact": "Emma Davis",
+      "email": "emma@southerncross.com.au",
+      "stage": "客户开发",
+      "owner": "周琪",
+      "last": "2026-11-20",
+      "amount": 540000,
+      "note": "需要 SAA 认证，认证办理中",
+      "followups": [
+        {
+          "date": "2026-11-20",
+          "method": "电话",
+          "by": "周琪",
+          "content": "告知认证办理进度，客户表示等待"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "company": "Minh Phat Import Export",
+      "region": "东南亚",
+      "country": "越南",
+      "contact": "Nguyen Van Minh",
+      "email": "minh@minhphat.vn",
+      "stage": "市场开拓",
+      "owner": "王磊",
+      "last": "2026-12-05",
+      "amount": 310000,
+      "note": "东南亚市场拓展目标客户",
+      "followups": []
+    },
+    {
+      "id": 7,
+      "company": "PT Sinar Niaga",
+      "region": "东南亚",
+      "country": "印度尼西亚",
+      "contact": "Siti Rahma",
+      "email": "siti@sinarniaga.co.id",
+      "stage": "市场开拓",
+      "owner": "李婷",
+      "last": "2026-11-24",
+      "amount": 280000,
+      "note": "RCEP 关税优惠潜力客户",
+      "followups": []
+    },
+    {
+      "id": 8,
+      "company": "Maison Lumière SAS",
+      "region": "欧洲",
+      "country": "法国",
+      "contact": "Claire Dubois",
+      "email": "claire@maisonlumiere.fr",
+      "stage": "已成交",
+      "owner": "周琪",
+      "last": "2026-12-13",
+      "amount": 1120000,
+      "note": "关注碳边境调节机制申报",
+      "followups": [
+        {
+          "date": "2026-12-13",
+          "method": "邮件",
+          "by": "周琪",
+          "content": "确认 CBAM 申报材料已由我方准备"
+        }
+      ]
+    }
+  ],
+  "orders": [
+    {
+      "no": "SO-2612-018",
+      "customer": "Atlas Medical Supply",
+      "product": "医用监护仪",
+      "amount": 1280000,
+      "order_date": "2026-12-02",
+      "delivery_date": "2027-01-15",
+      "incoterm": "FOB",
+      "payment": "T/T 电汇",
+      "status": {
+        "生产": "进行中",
+        "物流": "待启动",
+        "财务结算": "待启动"
+      },
+      "note": "生产进度 60%",
+      "logs": [
+        {
+          "time": "2026-12-02 10:20",
+          "user": "李婷",
+          "text": "创建订单"
+        },
+        {
+          "time": "2026-12-03 09:05",
+          "user": "冯永川",
+          "text": "生产环节已启动"
+        }
+      ]
+    },
+    {
+      "no": "SO-2612-016",
+      "customer": "Maison Lumière SAS",
+      "product": "智能家居面板",
+      "amount": 1120000,
+      "order_date": "2026-11-28",
+      "delivery_date": "2027-01-05",
+      "incoterm": "CIF",
+      "payment": "T/T 电汇",
+      "status": {
+        "生产": "已完成",
+        "物流": "进行中",
+        "财务结算": "待启动"
+      },
+      "note": "待订舱，CBAM 申报材料已备齐",
+      "logs": [
+        {
+          "time": "2026-11-28 14:00",
+          "user": "周琪",
+          "text": "创建订单"
+        },
+        {
+          "time": "2026-12-08 16:40",
+          "user": "周琪",
+          "text": "生产环节已完成"
+        },
+        {
+          "time": "2026-12-09 09:30",
+          "user": "周琪",
+          "text": "物流环节已启动"
+        }
+      ]
+    },
+    {
+      "no": "SO-2611-042",
+      "customer": "Nordwind Handels GmbH",
+      "product": "工业传感器",
+      "amount": 1860000,
+      "order_date": "2026-11-15",
+      "delivery_date": "2027-01-20",
+      "incoterm": "FOB",
+      "payment": "L/C 信用证",
+      "status": {
+        "生产": "异常",
+        "物流": "待启动",
+        "财务结算": "待启动"
+      },
+      "note": "原材料到货延迟",
+      "logs": [
+        {
+          "time": "2026-11-15 11:00",
+          "user": "冯永川",
+          "text": "创建订单"
+        },
+        {
+          "time": "2026-12-06 10:10",
+          "user": "冯永川",
+          "text": "生产环节标记为异常：原材料到货延迟"
+        }
+      ]
+    },
+    {
+      "no": "SO-2611-037",
+      "customer": "Saudi Falcon Trading",
+      "product": "LED 照明设备",
+      "amount": 2480000,
+      "order_date": "2026-11-02",
+      "delivery_date": "2026-12-28",
+      "incoterm": "CIF",
+      "payment": "L/C 信用证",
+      "status": {
+        "生产": "已完成",
+        "物流": "已完成",
+        "财务结算": "进行中"
+      },
+      "note": "L/C 单据已提交，等待银行议付",
+      "logs": [
+        {
+          "time": "2026-11-02 09:00",
+          "user": "冯永川",
+          "text": "创建订单"
+        },
+        {
+          "time": "2026-12-01 15:30",
+          "user": "冯永川",
+          "text": "物流环节已完成，单据提交银行"
+        }
+      ]
+    },
+    {
+      "no": "SO-2610-029",
+      "customer": "Comércio Brasil Ltda",
+      "product": "小家电配件",
+      "amount": 760000,
+      "order_date": "2026-10-09",
+      "delivery_date": "2026-11-25",
+      "incoterm": "FOB",
+      "payment": "T/T 电汇",
+      "status": {
+        "生产": "已完成",
+        "物流": "已完成",
+        "财务结算": "已完成"
+      },
+      "note": "已收汇，退税办理中",
+      "logs": [
+        {
+          "time": "2026-10-09 10:00",
+          "user": "王磊",
+          "text": "创建订单"
+        },
+        {
+          "time": "2026-11-22 11:00",
+          "user": "王磊",
+          "text": "财务结算环节已完成"
+        }
+      ]
+    },
+    {
+      "no": "SO-2610-021",
+      "customer": "Southern Cross Pty Ltd",
+      "product": "户外储能电源",
+      "amount": 540000,
+      "order_date": "2026-10-03",
+      "delivery_date": "2026-12-30",
+      "incoterm": "EXW",
+      "payment": "T/T 电汇",
+      "status": {
+        "生产": "已完成",
+        "物流": "异常",
+        "财务结算": "待启动"
+      },
+      "note": "SAA 认证未下发，清关受阻",
+      "logs": [
+        {
+          "time": "2026-10-03 10:00",
+          "user": "周琪",
+          "text": "创建订单"
+        },
+        {
+          "time": "2026-12-05 14:00",
+          "user": "周琪",
+          "text": "物流环节标记为异常：SAA 认证未下发"
+        }
+      ]
+    }
+  ],
+  "exhibitions": [
+    {
+      "id": 1,
+      "name": "法兰克福春季消费品展（Ambiente）",
+      "place": "德国·法兰克福",
+      "start": "2027-02-12",
+      "end": "2027-02-16",
+      "target": 45,
+      "progress": 70,
+      "owner": "冯永川",
+      "meetings": [
+        {
+          "customer": "Nordwind Handels GmbH",
+          "when": "2027-02-12",
+          "owner": "冯永川",
+          "goal": "确认工业传感器订单报价",
+          "note": "准备新版样品册"
+        },
+        {
+          "customer": "Maison Lumière SAS",
+          "when": "2027-02-13",
+          "owner": "周琪",
+          "goal": "介绍智能家居新品线",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "中东国际电力及新能源展（MEE）",
+      "place": "阿联酋·迪拜",
+      "start": "2027-03-01",
+      "end": "2027-03-03",
+      "target": 80,
+      "progress": 50,
+      "owner": "冯永川",
+      "meetings": [
+        {
+          "customer": "Saudi Falcon Trading",
+          "when": "2027-03-01",
+          "owner": "冯永川",
+          "goal": "推进 LED 照明设备合同签署",
+          "note": "携带信用证草案"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "中国国际医疗器械博览会（CMEC）",
+      "place": "上海",
+      "start": "2027-04-08",
+      "end": "2027-04-11",
+      "target": 60,
+      "progress": 35,
+      "owner": "李婷",
+      "meetings": []
+    },
+    {
+      "id": 4,
+      "name": "中国进出口商品交易会（秋季）",
+      "place": "广州",
+      "start": "2026-11-04",
+      "end": "2026-11-08",
+      "target": 100,
+      "progress": 100,
+      "owner": "王磊",
+      "meetings": [
+        {
+          "customer": "Comércio Brasil Ltda",
+          "when": "2026-11-05",
+          "owner": "王磊",
+          "goal": "初次接触，介绍产品线",
+          "note": "已转为客户开发阶段"
+        },
+        {
+          "customer": "Minh Phat Import Export",
+          "when": "2026-11-06",
+          "owner": "王磊",
+          "goal": "交换名片与产品资料",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "id": 1,
+      "date": "2026-12-10",
+      "region": "欧洲",
+      "level": "高",
+      "title": "碳边境调节机制（CBAM）申报要求更新",
+      "summary": "出口钢铁、铝制品相关供应链需提供更细的碳排放数据。",
+      "status": "已制定应对",
+      "action": "已联系法国客户确认申报模板；组织生产与外贸团队核对数据口径。"
+    },
+    {
+      "id": 2,
+      "date": "2026-12-06",
+      "region": "北美",
+      "level": "高",
+      "title": "部分商品加征关税清单调整",
+      "summary": "小家电及配件类商品税率上调。",
+      "status": "待评估",
+      "action": ""
+    },
+    {
+      "id": 3,
+      "date": "2026-11-28",
+      "region": "东南亚",
+      "level": "中",
+      "title": "RCEP 原产地证书电子化全面推行",
+      "summary": "出口东盟可在线申请原产地证，享受关税优惠。",
+      "status": "已落实",
+      "action": "对越南、印尼客户报价时同步提供优惠税率说明。"
+    },
+    {
+      "id": 4,
+      "date": "2026-11-20",
+      "region": "中东",
+      "level": "低",
+      "title": "沙特进口商品认证清单微调",
+      "summary": "照明类产品认证要求有少量更新。",
+      "status": "已落实",
+      "action": "已通知质量部门核对现有认证。"
+    }
+  ],
+  "monthly_sales": {
+    "2026": [
+      620,
+      580,
+      710,
+      760,
+      690,
+      820,
+      880,
+      940,
+      1010,
+      980,
+      1120,
+      1260
+    ],
+    "2025": [
+      540,
+      510,
+      630,
+      640,
+      600,
+      710,
+      750,
+      800,
+      860,
+      850,
+      960,
+      1020
+    ]
+  }
+}
