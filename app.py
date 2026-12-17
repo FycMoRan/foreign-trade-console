@@ -6,12 +6,15 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 from datetime import date, timedelta
 from pathlib import Path
 
-from fastapi import Response
+from fastapi import Request, Response
+from fastapi.responses import RedirectResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 from nicegui import app, ui
 
 # ---------------------------------------------------------------- 常量
@@ -32,6 +35,77 @@ PAYMENTS = ["T/T 电汇", "L/C 信用证", "D/P 付款交单"]
 FOLLOW_METHODS = ["邮件", "视频会议", "电话", "展会面谈", "客户来访"]
 USERS = ["冯永川", "李婷", "王磊", "周琪"]
 FOLLOW_UP_DAYS = 14
+ROLE_LABEL = {"manager": "经理", "sales": "业务员", "finance": "财务"}
+USERS_FILE = Path(__file__).with_name("users.json")
+
+
+def hash_password(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 120_000).hex()
+
+
+def load_accounts() -> dict:
+    try:
+        data = json.loads(USERS_FILE.read_text(encoding="utf-8"))
+        return {u["username"]: u for u in data["users"]}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+ACCOUNTS = load_accounts()
+
+
+def current_user() -> dict | None:
+    username = app.storage.user.get("username")
+    return ACCOUNTS.get(username) if username else None
+
+
+def user_name() -> str:
+    u = current_user()
+    return u["name"] if u else ""
+
+
+def user_role() -> str:
+    u = current_user()
+    return u["role"] if u else ""
+
+
+def is_manager() -> bool:
+    return user_role() == "manager"
+
+
+def can_manage(record: dict) -> bool:
+    return is_manager() or record.get("owner") == user_name()
+
+
+def can_add_records() -> bool:
+    return user_role() in ("manager", "sales")
+
+
+def can_advance_stage(stage: str) -> bool:
+    r = user_role()
+    if r == "manager":
+        return True
+    if r == "sales":
+        return stage != "财务结算"
+    if r == "finance":
+        return stage == "财务结算"
+    return False
+
+
+def advance_hint(stage: str) -> str:
+    return "财务结算环节需财务人员处理" if stage == "财务结算" else "请先由业务人员推进生产与物流环节"
+
+
+def visible_customers() -> list[dict]:
+    return DATA["customers"] if is_manager() else [c for c in DATA["customers"] if c.get("owner") == user_name()]
+
+
+def visible_orders() -> list[dict]:
+    return DATA["orders"] if is_manager() else [o for o in DATA["orders"] if o.get("owner") == user_name()]
+
+
+def visible_expos() -> list[dict]:
+    return DATA["exhibitions"] if is_manager() else [e for e in DATA["exhibitions"] if e.get("owner") == user_name()]
 
 
 # ---------------------------------------------------------------- 演示数据与存储
@@ -158,7 +232,20 @@ def load() -> dict:
 
 
 DATA = load()
-save_all()
+
+
+def migrate_owners() -> None:
+    """给旧数据补上归属字段，用于按员工隔离数据。"""
+    owner_of = {c["company"]: c.get("owner", "") for c in DATA["customers"]}
+    for o in DATA["orders"]:
+        if not o.get("owner"):
+            o["owner"] = owner_of.get(o["customer"], "")
+    for e in DATA["exhibitions"]:
+        e.setdefault("owner", "")
+    save_all()
+
+
+migrate_owners()
 
 
 def next_id(items: list[dict]) -> int:
@@ -192,7 +279,7 @@ def is_done(order: dict) -> bool:
 
 def is_overdue(c: dict) -> bool:
     limit = (date.today() - timedelta(days=FOLLOW_UP_DAYS)).isoformat()
-    return c["stage"] != "已成交" and c["last"] < limit
+    return c.get("stage") != "已成交" and c.get("last", "") < limit
 
 
 def expo_status(e: dict) -> str:
@@ -202,11 +289,14 @@ def expo_status(e: dict) -> str:
 
 
 def pending_policies() -> list[dict]:
+    if user_role() == "sales":
+        return []
     return [p for p in DATA["policies"] if p["status"] == "待评估"]
 
 
 def customer_row(c: dict) -> dict:
-    return {**c, "amount_text": money(c["amount"]), "stage_color": STAGE_COLOR[c["stage"]], "overdue": is_overdue(c)}
+    return {**c, "amount_text": money(c["amount"]), "stage_color": STAGE_COLOR.get(c.get("stage"), "grey-6"),
+            "overdue": is_overdue(c)}
 
 
 def order_row(o: dict) -> dict:
@@ -260,6 +350,9 @@ html, body { background: var(--bg) !important; color: var(--text) !important;
 .q-table tbody td { white-space: nowrap; }
 .q-table td:first-child { white-space: normal; min-width: 220px; }
 .q-separator { background: var(--border) !important; }
+.login-wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login-card { width: 400px; max-width: 95vw; padding: 32px; gap: 10px; }
+.login-title { font-size: 24px; font-weight: 700; color: var(--text); }
 body.body--dark .text-primary { color: #7dd3fc !important; }
 </style>
 """, shared=True)
@@ -333,6 +426,8 @@ def open_form(title: str, fields: list[dict], on_save, width: str = "560px") -> 
                     el = ui.textarea(label, value=value or "")
                 else:
                     el = ui.input(label, value=value or "")
+                if f.get("readonly"):
+                    el.props("readonly")
                 inputs[f["key"]] = el.classes("w-full")
         ui.label("带 * 的为必填项").classes("muted")
 
@@ -386,7 +481,7 @@ def kpi(label: str, value: str, sub: str, icon: str, tone: str) -> None:
 # ---------------------------------------------------------------- 总览
 
 def page_overview(state, show) -> None:
-    customers, orders = DATA["customers"], DATA["orders"]
+    customers, orders = visible_customers(), visible_orders()
     this_year, last_year = DATA["monthly_sales"]["2026"], DATA["monthly_sales"]["2025"]
     total_this, total_last = sum(this_year), sum(last_year)
     active = [o for o in orders if not is_done(o)]
@@ -446,7 +541,7 @@ def page_overview(state, show) -> None:
                 todo.append(("error", "negative", f"{o['no']} {s}环节异常", o["note"] or "需要协调相关部门处理", "orders"))
             elif o["status"][s] == "待启动" and current_stage(o)[0] == s:
                 todo.append(("schedule", "primary", f"{o['no']} 待启动{s}", "上一环节已完成，请协调相关部门排期", "orders"))
-    for e in DATA["exhibitions"]:
+    for e in visible_expos():
         if expo_status(e) == "筹备中":
             todo.append(("event", "amber-7", e["name"], f"筹备进度 {e['progress']}%，{e['start']} 开幕", "exhibitions"))
     for p in pending_policies():
@@ -489,7 +584,7 @@ def page_overview(state, show) -> None:
 # ---------------------------------------------------------------- 客户管理
 
 def page_customers(state, show) -> None:
-    customers = DATA["customers"]
+    customers = visible_customers()
     q = state["q"]
     q.setdefault("customers", "")
     q.setdefault("c_stage", "全部阶段")
@@ -520,7 +615,8 @@ def page_customers(state, show) -> None:
         region_sel = ui.select(["全部区域"] + REGIONS, value=q["c_region"], label="区域").props("outlined dense").classes("w-36")
         owner_sel = ui.select(["全部负责人"] + USERS, value=q["c_owner"], label="负责人").props("outlined dense").classes("w-36")
         export_btn = ui.button("导出", icon="download").props("outline no-caps dense")
-        ui.button("新增客户", icon="add").props("unelevated no-caps dense color=primary").on_click(lambda: customer_form())
+        add_btn = ui.button("新增客户", icon="add").props("unelevated no-caps dense color=primary").on_click(lambda: customer_form())
+        add_btn.visible = can_add_records()
     table = make_table(columns, filtered(), "id")
 
     def refresh(*_):
@@ -545,15 +641,22 @@ def page_customers(state, show) -> None:
           <q-tooltip>超过 """ + str(FOLLOW_UP_DAYS) + """ 天未跟进</q-tooltip></q-icon></div></td>
     """)
 
-    def find_customer(e) -> dict:
-        return next(c for c in customers if c["id"] == e.args)
+    def find_customer(e) -> dict | None:
+        return next((c for c in customers if c["id"] == e.args), None)
 
     def customer_form(c=None):
+        if c and not can_manage(c):
+            ui.notify("只能修改自己负责的客户", type="warning")
+            return
         def on_save(data):
             if c:
-                c.update(data)
+                if not is_manager():
+                    data["owner"] = c["owner"]
+                if can_manage(c):
+                    c.update(data)
             else:
-                customers.append({"id": next_id(customers), **data, "last": TODAY, "followups": []})
+                DATA["customers"].append({"id": next_id(DATA["customers"]), **data, "owner": user_name(),
+                                          "last": TODAY, "followups": []})
             save_all()
             ui.notify("客户已保存", type="positive")
             show("customers")
@@ -561,17 +664,27 @@ def page_customers(state, show) -> None:
         open_form("编辑客户" if c else "新增客户", [
             {"key": "company", "label": "公司名称", "required": True, "value": c and c["company"]},
             {"key": "country", "label": "国家/地区", "required": True, "value": c and c["country"]},
-            {"key": "region", "label": "所属区域", "kind": "select", "options": REGIONS, "value": c and c["region"]},
+            {"key": "region", "label": "所属区域", "kind": "select", "options": REGIONS,
+             "value": (c and c.get("region")) or REGIONS[0]},
             {"key": "contact", "label": "联系人", "value": c and c["contact"]},
             {"key": "email", "label": "邮箱", "value": c and c["email"]},
-            {"key": "stage", "label": "阶段", "kind": "select", "options": CUSTOMER_STAGES, "value": c and c["stage"]},
-            {"key": "owner", "label": "负责人", "kind": "select", "options": USERS, "value": c and c["owner"]},
+            {"key": "stage", "label": "阶段", "kind": "select", "options": CUSTOMER_STAGES,
+             "value": (c and c.get("stage")) or CUSTOMER_STAGES[0]},
+            {"key": "owner", "label": "负责人", "kind": "select" if is_manager() else "text",
+             "options": USERS if is_manager() else None, "value": (c and c["owner"]) or user_name(), "readonly": not is_manager()},
             {"key": "amount", "label": "预计金额", "kind": "number", "value": c and c["amount"]},
             {"key": "note", "label": "备注", "kind": "textarea", "value": c and c["note"]},
         ], on_save)
 
     def follow_form(c):
+        if c and not can_manage(c):
+            ui.notify("只能为自己负责的客户添加跟进", type="warning")
+            return
         def on_save(data):
+            if not can_manage(c):
+                return
+            if not is_manager():
+                data["by"] = user_name()
             c["followups"].append({"date": data["date"], "method": data["method"], "by": data["by"], "content": data["content"]})
             if data["date"] > c["last"]:
                 c["last"] = data["date"]
@@ -582,11 +695,14 @@ def page_customers(state, show) -> None:
         open_form("新增跟进记录", [
             {"key": "date", "label": "日期", "kind": "date", "value": TODAY, "required": True},
             {"key": "method", "label": "沟通方式", "kind": "select", "options": FOLLOW_METHODS, "value": "邮件"},
-            {"key": "by", "label": "记录人", "kind": "select", "options": USERS, "value": c["owner"]},
+            {"key": "by", "label": "记录人", "kind": "select" if is_manager() else "text",
+             "options": USERS if is_manager() else None, "value": user_name(), "readonly": not is_manager()},
             {"key": "content", "label": "沟通内容", "kind": "textarea", "required": True},
         ], on_save)
 
     def detail(c):
+        if not c:
+            return
         with ui.dialog().props("persistent") as dlg, panel().style("width:680px; max-width:95vw"):
             ui.label(c["company"]).classes("panel-title").style("font-size:18px")
             with ui.row().classes("w-full items-center no-wrap gap-2 mt-1"):
@@ -612,8 +728,11 @@ def page_customers(state, show) -> None:
         dlg.open()
 
     def remove(c):
+        if not c or not can_manage(c):
+            ui.notify("只能删除自己负责的客户", type="warning")
+            return
         def do():
-            customers.remove(c)
+            DATA["customers"].remove(c)
             save_all()
             ui.notify("客户已删除", type="positive")
             show("customers")
@@ -639,7 +758,7 @@ def page_customers(state, show) -> None:
 # ---------------------------------------------------------------- 订单协同
 
 def page_orders(state, show) -> None:
-    orders = DATA["orders"]
+    orders = visible_orders()
     q = state["q"]
     q.setdefault("orders", "")
     q.setdefault("o_stage", "全部环节")
@@ -664,7 +783,8 @@ def page_orders(state, show) -> None:
         kw = ui.input("搜索订单号、客户、产品").props("outlined dense clearable prepend-icon=search").classes("flex-grow")
         stage_sel = ui.select(["全部环节"] + STAGES + ["全部完成"], value=q["o_stage"], label="当前环节").props("outlined dense").classes("w-40")
         export_btn = ui.button("导出", icon="download").props("outline no-caps dense")
-        ui.button("新建订单", icon="add").props("unelevated no-caps dense color=primary").on_click(lambda: order_form())
+        add_btn = ui.button("新建订单", icon="add").props("unelevated no-caps dense color=primary").on_click(lambda: order_form())
+        add_btn.visible = can_add_records()
     table = make_table(columns, filtered(), "no")
 
     def refresh(*_):
@@ -691,21 +811,32 @@ def page_orders(state, show) -> None:
         return next((o for o in orders if o["no"] == e.args), None)
 
     def advance(o):
+        if not o or not can_manage(o):
+            ui.notify("只能推进自己负责的订单", type="warning")
+            return
         if is_done(o):
             ui.notify("该订单已全部结算完成", type="info")
             return
         s, st = current_stage(o)
+        if not can_advance_stage(s):
+            ui.notify(advance_hint(s), type="warning")
+            return
         finished = st == "进行中"
         o["status"][s] = "已完成" if finished else "进行中"
         text = f"{s}环节{'已完成' if finished else '已启动'}"
-        log_order(o, "冯永川", text)
+        log_order(o, user_name(), text)
         save_all()
         ui.notify(f"{o['no']}：{text}", type="positive")
         show("orders")
 
     def note_form(o):
+        if not o or not can_manage(o):
+            ui.notify("只能为自己负责的订单添加记录", type="warning")
+            return
         def on_save(data):
-            log_order(o, "冯永川", data["content"])
+            if not can_manage(o):
+                return
+            log_order(o, user_name(), data["content"])
             if data.get("note"):
                 o["note"] = data["note"]
             save_all()
@@ -718,6 +849,9 @@ def page_orders(state, show) -> None:
         ], on_save)
 
     def toggle_exception(o):
+        if not o or not can_manage(o):
+            ui.notify("只能处理自己负责的订单", type="warning")
+            return
         s, st = current_stage(o)
         if st == "异常":
             o["status"][s] = "进行中"
@@ -727,7 +861,7 @@ def page_orders(state, show) -> None:
             text = f"{s}环节标记为异常"
         else:
             return
-        log_order(o, "冯永川", text)
+        log_order(o, user_name(), text)
         save_all()
         ui.notify(f"{o['no']}：{text}", type="positive")
         show("orders")
@@ -764,15 +898,20 @@ def page_orders(state, show) -> None:
         dlg.open()
 
     def order_form():
+        if not can_add_records():
+            ui.notify("当前角色不能新建订单", type="warning")
+            return
         def on_save(data):
             stamp = date.today().strftime("%y%m")
-            no = f"SO-{stamp}-{next_id([{'id': int(o['no'].rsplit('-', 1)[1])} for o in orders if stamp in o['no']] or [{'id': 0}]):03d}"
-            orders.append({"no": no, **data, "status": {s: "待启动" for s in STAGES}, "logs": []})
+            no = f"SO-{stamp}-{next_id([{'id': int(o['no'].rsplit('-', 1)[1])} for o in DATA['orders'] if stamp in o['no']] or [{'id': 0}]):03d}"
+            new_order = {"no": no, **data, "owner": user_name(), "status": {s: "待启动" for s in STAGES}, "logs": []}
+            log_order(new_order, user_name(), "创建订单")
+            DATA["orders"].append(new_order)
             save_all()
             ui.notify(f"订单 {no} 已创建", type="positive")
             show("orders")
 
-        names = [c["company"] for c in DATA["customers"]]
+        names = [c["company"] for c in visible_customers()]
         open_form("新建订单", [
             {"key": "customer", "label": "客户", "kind": "select", "options": names, "required": True},
             {"key": "product", "label": "产品", "required": True},
@@ -785,8 +924,11 @@ def page_orders(state, show) -> None:
         ], on_save)
 
     def remove(o):
+        if not o or not can_manage(o):
+            ui.notify("只能删除自己负责的订单", type="warning")
+            return
         def do():
-            orders.remove(o)
+            DATA["orders"].remove(o)
             save_all()
             ui.notify("订单已删除", type="positive")
             show("orders")
@@ -801,12 +943,16 @@ def page_orders(state, show) -> None:
 # ---------------------------------------------------------------- 国际展会
 
 def page_exhibitions(state, show) -> None:
-    expos = DATA["exhibitions"]
+    expos = visible_expos()
     heading("国际展会", f"共 {len(expos)} 个展会，筹备中 {sum(1 for e in expos if expo_status(e) == '筹备中')} 个。洽谈安排会统计为意向客户。")
     with ui.row().classes("w-full justify-end"):
-        ui.button("新增展会", icon="add").props("unelevated no-caps color=primary").on_click(lambda: expo_form())
+        expo_add = ui.button("新增展会", icon="add").props("unelevated no-caps color=primary").on_click(lambda: expo_form())
+        expo_add.visible = can_add_records()
 
     def progress_form(e):
+        if not can_manage(e):
+            ui.notify("只能修改自己负责的展会", type="warning")
+            return
         def on_save(data):
             e["progress"] = int(data["progress"])
             save_all()
@@ -818,16 +964,22 @@ def page_exhibitions(state, show) -> None:
         ], on_save, width="360px")
 
     def meeting_form(e):
+        if not can_manage(e):
+            ui.notify("只能为自己负责的展会安排洽谈", type="warning")
+            return
         def on_save(data):
+            if not is_manager():
+                data["owner"] = user_name()
             e["meetings"].append(data)
             save_all()
             ui.notify("洽谈安排已保存", type="positive")
             show("exhibitions")
 
         open_form("新增洽谈安排", [
-            {"key": "customer", "label": "客户", "kind": "select", "options": [c["company"] for c in DATA["customers"]], "required": True},
+            {"key": "customer", "label": "客户", "kind": "select", "options": [c["company"] for c in visible_customers()], "required": True},
             {"key": "when", "label": "洽谈日期", "kind": "date", "value": e["start"], "required": True},
-            {"key": "owner", "label": "负责人", "kind": "select", "options": USERS, "value": e["owner"]},
+            {"key": "owner", "label": "负责人", "kind": "select" if is_manager() else "text",
+             "options": USERS if is_manager() else None, "value": user_name(), "readonly": not is_manager()},
             {"key": "goal", "label": "洽谈目标", "required": True},
             {"key": "note", "label": "备注", "kind": "textarea"},
         ], on_save)
@@ -858,13 +1010,20 @@ def page_exhibitions(state, show) -> None:
         dlg.open()
 
     def expo_form(e=None):
+        if e and not can_manage(e):
+            ui.notify("只能修改自己负责的展会", type="warning")
+            return
+        if not e and not can_add_records():
+            ui.notify("当前角色不能新建展会", type="warning")
+            return
         def on_save(data):
             if data["end"] < data["start"]:
                 return "结束日期不能早于开始日期"
             if e:
                 e.update(data)
             else:
-                expos.append({"id": next_id(expos), **data, "progress": 0, "meetings": []})
+                DATA["exhibitions"].append({"id": next_id(DATA["exhibitions"]), **data, "owner": user_name(),
+                                            "progress": 0, "meetings": []})
             save_all()
             ui.notify("展会已保存", type="positive")
             show("exhibitions")
@@ -875,12 +1034,16 @@ def page_exhibitions(state, show) -> None:
             {"key": "start", "label": "开始日期", "kind": "date", "required": True, "value": e and e["start"]},
             {"key": "end", "label": "结束日期", "kind": "date", "required": True, "value": e and e["end"]},
             {"key": "target", "label": "目标客户数", "kind": "number", "value": e and e["target"], "required": True},
-            {"key": "owner", "label": "负责人", "kind": "select", "options": USERS, "value": e and e["owner"]},
+            {"key": "owner", "label": "负责人", "kind": "select" if is_manager() else "text",
+             "options": USERS if is_manager() else None, "value": (e and e["owner"]) or user_name(), "readonly": not is_manager()},
         ], on_save)
 
     def remove(e):
+        if not e or not can_manage(e):
+            ui.notify("只能删除自己负责的展会", type="warning")
+            return
         def do():
-            expos.remove(e)
+            DATA["exhibitions"].remove(e)
             save_all()
             ui.notify("展会已删除", type="positive")
             show("exhibitions")
@@ -954,8 +1117,8 @@ def page_policies(state, show) -> None:
                     with ui.row().classes("w-full items-center no-wrap gap-2"):
                         ui.label(p["date"]).classes("muted").style("min-width:92px")
                         badge(p["region"], "blue-grey-5")
-                        badge(f"影响 {p['level']}", LEVEL_COLOR[p["level"]])
-                        badge(p["status"], POLICY_STATUS_COLOR[p["status"]])
+                        badge(f"影响 {p['level']}", LEVEL_COLOR.get(p.get("level"), "grey-6"))
+                        badge(p["status"], POLICY_STATUS_COLOR.get(p.get("status"), "grey-6"))
                         ui.label(p["title"]).classes("font-semibold")
                     ui.label(p["summary"]).classes("mt-2")
                     with ui.row().classes("w-full items-start no-wrap gap-2 mt-1"):
@@ -998,8 +1161,10 @@ def page_policies(state, show) -> None:
         else:
             fields = [
                 {"key": "date", "label": "发布日期", "kind": "date", "value": p and p["date"], "required": True},
-                {"key": "region", "label": "影响地区", "kind": "select", "options": REGIONS + ["全球"], "value": p and p["region"]},
-                {"key": "level", "label": "影响程度", "kind": "select", "options": POLICY_LEVELS, "value": p and p["level"]},
+                {"key": "region", "label": "影响地区", "kind": "select", "options": REGIONS + ["全球"],
+                 "value": (p and p.get("region")) or "全球"},
+                {"key": "level", "label": "影响程度", "kind": "select", "options": POLICY_LEVELS,
+                 "value": (p and p.get("level")) or POLICY_LEVELS[-1]},
                 {"key": "title", "label": "政策标题", "required": True, "value": p and p["title"]},
                 {"key": "summary", "label": "政策内容", "kind": "textarea", "value": p and p["summary"]},
                 {"key": "action", "label": "应对策略", "kind": "textarea", "value": p and p["action"]},
@@ -1027,11 +1192,11 @@ def export_csv(filename: str):
     w = csv.writer(buf)
     if filename == "customers.csv":
         w.writerow(["公司", "国家/地区", "区域", "联系人", "邮箱", "阶段", "负责人", "预计金额", "最近跟进", "备注"])
-        for c in DATA["customers"]:
+        for c in visible_customers():
             w.writerow([c["company"], c["country"], c["region"], c["contact"], c["email"], c["stage"], c["owner"], c["amount"], c["last"], c["note"]])
     elif filename == "orders.csv":
         w.writerow(["订单号", "客户", "产品", "金额", "下单日期", "交货日期", "贸易术语", "付款方式", "生产", "物流", "财务结算"])
-        for o in DATA["orders"]:
+        for o in visible_orders():
             w.writerow([o["no"], o["customer"], o["product"], o["amount"], o["order_date"], o["delivery_date"], o["incoterm"], o["payment"],
                         *o["status"].values()])
     else:
@@ -1043,17 +1208,64 @@ def export_csv(filename: str):
 # ---------------------------------------------------------------- 页面框架
 
 PAGES = [
-    ("overview", "dashboard", "总览", page_overview),
-    ("customers", "group", "客户管理", page_customers),
-    ("orders", "sync_alt", "订单协同", page_orders),
-    ("exhibitions", "event", "国际展会", page_exhibitions),
-    ("policies", "policy", "政策动态", page_policies),
+    ("overview", "dashboard", "总览", page_overview, ("manager", "sales", "finance")),
+    ("customers", "group", "客户管理", page_customers, ("manager", "sales")),
+    ("orders", "sync_alt", "订单协同", page_orders, ("manager", "sales", "finance")),
+    ("exhibitions", "event", "国际展会", page_exhibitions, ("manager", "sales")),
+    ("policies", "policy", "政策动态", page_policies, ("manager", "finance")),
 ]
+
+
+PUBLIC_PATHS = {"/login", "/favicon.ico"}
+
+
+@app.add_middleware
+class AuthMiddleware(BaseHTTPMiddleware):
+    """未登录访问任何页面都跳转到登录页。"""
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path in PUBLIC_PATHS or path.startswith("/_nicegui") or app.storage.user.get("username"):
+            return await call_next(request)
+        return RedirectResponse(f"/login?redirect_to={path}", status_code=302)
+
+
+@ui.page("/login")
+def login_page(redirect_to: str = "/"):
+    if current_user():
+        return RedirectResponse("/")
+
+    def try_login():
+        acc = ACCOUNTS.get((username.value or "").strip())
+        if not acc or hash_password(password.value or "", acc["salt"]) != acc["password_hash"]:
+            ui.notify("用户名或密码错误", type="negative")
+            return
+        app.storage.user.update(username=acc["username"], name=acc["name"], role=acc["role"])
+        target = redirect_to if redirect_to.startswith("/") and not redirect_to.startswith("//") else "/"
+        ui.navigate.to(target)
+
+    with ui.column().classes("login-wrap"):
+        with panel().classes("login-card"):
+            ui.icon("public", color="primary").style("font-size:40px")
+            ui.label("外贸运营工作台").classes("login-title")
+            ui.label("请使用员工账号登录").classes("muted")
+            username = ui.input("用户名").props("outlined autofocus").classes("w-full")
+            password = ui.input("密码", password=True, password_toggle_button=True).props("outlined").classes("w-full")
+            password.on("keydown.enter", try_login)
+            ui.button("登录", icon="login", on_click=try_login).props("unelevated no-caps color=primary w-full")
+            ui.label("演示账号：manager / sales / finance（密码见 README）").classes("muted")
 
 
 @ui.page("/")
 def index():
+    if not current_user():
+        return RedirectResponse("/login")
     state = {"page": "overview", "q": {}}
+
+    def logout():
+        app.storage.user.clear()
+        ui.navigate.to("/login")
+
     dm = ui.dark_mode()
     dm.bind_value(app.storage.user, "dark")
 
@@ -1066,7 +1278,9 @@ def index():
                 ui.label("客户 · 订单 · 展会 · 政策").classes("muted")
         ui.separator().classes("my-2")
         nav_buttons = {}
-        for key, icon, label, _ in PAGES:
+        for key, icon, label, _, allowed in PAGES:
+            if user_role() not in allowed:
+                continue
             nav_buttons[key] = ui.button(icon=icon, text=label).props("flat no-caps align=left").classes("nav-item w-full")
 
     header = ui.header().classes("app-header")
@@ -1074,6 +1288,9 @@ def index():
         ui.button(icon="menu", on_click=drawer.toggle).props("flat dense round color=grey-7")
         ui.label("外贸运营工作台").classes("brand header-brand")
         ui.space()
+        u = current_user()
+        ui.label(f"{u['name']} · {ROLE_LABEL[u['role']]}").classes("muted")
+        ui.button("退出", icon="logout").props("flat dense no-caps color=grey-7").on_click(logout)
         ui.label(f"今天 {TODAY}").classes("muted")
         sw = ui.switch("深色模式", value=is_dark()).props("dense")
 
@@ -1086,7 +1303,7 @@ def index():
         for k, b in nav_buttons.items():
             b.classes(add="nav-active" if k == key else "", remove="nav-active" if k != key else "")
         with content:
-            dict((k, fn) for k, _, _, fn in PAGES)[key](state, show)
+            dict((k, fn) for k, _, _, fn, _ in PAGES)[key](state, show)
 
     def toggle_theme(e):
         app.storage.user["dark"] = e.value

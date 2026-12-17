@@ -1,0 +1,25 @@
+{
+  "users": [
+    {
+      "username": "manager",
+      "name": "冯永川",
+      "role": "manager",
+      "salt": "cd4a25bae94b7fae7207daf1a5cc1cc4",
+      "password_hash": "8de7bf57e9726f39e0974978964d3785ec5a9f2e780706a7d6451d95b0768e78"
+    },
+    {
+      "username": "sales",
+      "name": "李婷",
+      "role": "sales",
+      "salt": "41d2e323f736007fe7dad47ff9edb3b2",
+      "password_hash": "0257dd5925c479398fb9b34e4d7083ce46601a0f8aedc43ada3d0ce34a661409"
+    },
+    {
+      "username": "finance",
+      "name": "周琪",
+      "role": "finance",
+      "salt": "e8428c2696e43bbca0e68a52cda10698",
+      "password_hash": "c6b267c7ede2d86831e890602ef2f877597bccc651c7c7eb7e803af11ac1f535"
+    }
+  ]
+}
